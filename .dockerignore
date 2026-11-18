@@ -1,0 +1,13 @@
+node_modules/
+venv/
+.venv/
+.cache/
+uploads/*
+!uploads/.gitkeep
+test_images/
+.env
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/

@@ -1,0 +1,36 @@
+{
+  "name": "castingvision-webapp",
+  "version": "3.0.0",
+  "description": "CastingVision — веб-платформа компьютерного зрения для кастинга с реальным анализом эмоций, возраста, пола, сверкой лиц и SQLite-доской кастинга",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "nodemon --exec \"node --no-warnings server.js\"",
+    "test": "node --no-warnings --test tests/*.test.js",
+    "check": "node --no-warnings check-setup.js",
+    "evaluate": "node evaluate_batch.js",
+    "tunnel": "python tunnel.py"
+  },
+  "keywords": [
+    "deepface",
+    "computer-vision",
+    "emotion-recognition",
+    "face-verification",
+    "tensorflow",
+    "express",
+    "sqlite",
+    "casting"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "ngrok": "^5.0.0-beta.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}
