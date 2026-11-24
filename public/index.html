@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CastingVision — AI Casting &amp; Emotion Studio</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+    <div class="app-shell">
+        <header class="app-header">
+            <div class="brand">
+                <div class="brand-badge" aria-hidden="true">CV</div>
+                <div>
+                    <h1>CastingVision</h1>
+                    <p class="subtitle" data-i18n="appSubtitle">Платформа компьютерного зрения для кастинга: честный анализ эмоций, сверка актёров и шорт-лист в SQLite</p>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="lang-switch" role="group" aria-label="Language">
+                    <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+                    <button type="button" class="lang-btn" data-lang="en">EN</button>
+                </div>
+                <div class="engine-status status-loading" id="engineStatus" title="Python inference status">
+                    <span class="status-dot"></span>
+                    <span id="engineStatusText" data-i18n="engineChecking">Проверка ИИ-движка...</span>
+                </div>
+            </div>
+        </header>
+
+        <nav class="mode-tabs" role="tablist" aria-label="Режимы работы">
+            <button type="button" class="tab-btn active" data-tab="single" role="tab" aria-selected="true" data-i18n="tabSingle">📸 Фото-анализ</button>
+            <button type="button" class="tab-btn" data-tab="batch" role="tab" aria-selected="false" data-i18n="tabBatch">🎭 Пакетный кастинг</button>
+            <button type="button" class="tab-btn" data-tab="live" role="tab" aria-selected="false" data-i18n="tabLive">🎥 Живая проба</button>
+            <button type="button" class="tab-btn" data-tab="verify" role="tab" aria-selected="false" data-i18n="tabVerify">🔍 Сверка актёров</button>
+            <button type="button" class="tab-btn" data-tab="board" role="tab" aria-selected="false">
+                <span data-i18n="tabBoard">📋 Доска кастинга</span>
+                <span class="tab-counter" id="boardCountBadge">0</span>
+            </button>
+        </nav>
+
+        <section class="controls-bar">
+            <div class="control-group">
+                <label for="detectorSelect" data-i18n="detectorLabel">Детектор лиц</label>
+                <select id="detectorSelect" class="select-input">
+                    <option value="yunet" selected>YuNet</option>
+                    <option value="retinaface">RetinaFace</option>
+                    <option value="mtcnn">MTCNN</option>
+                    <option value="opencv">OpenCV Haar</option>
+                    <option value="ssd">SSD ResNet</option>
+                </select>
+            </div>
+
+            <div class="control-group actions-group">
+                <span class="control-label" data-i18n="attributesLabel">Атрибуты:</span>
+                <label class="checkbox-pill"><input type="checkbox" id="attrEmotion" checked> <span data-i18n="attrEmotion">Эмоции</span></label>
+                <label class="checkbox-pill"><input type="checkbox" id="attrAge" checked> <span data-i18n="attrAge">Возраст</span></label>
+                <label class="checkbox-pill"><input type="checkbox" id="attrGender" checked> <span data-i18n="attrGender">Пол</span></label>
+            </div>
+
+            <div class="control-group">
+                <label for="activeRoleSelect" data-i18n="activeRoleLabel">Роль:</label>
+                <select id="activeRoleSelect" class="select-input"></select>
+            </div>
+        </section>
+
+        <div class="error-banner" id="errorBanner" role="alert" hidden></div>
+
+        <!-- TAB 1: SINGLE PHOTO -->
+        <main class="tab-panel active" id="tab-single">
+            <section class="upload-panel" id="dropZone">
+                <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden>
+
+                <div class="upload-prompt">
+                    <div class="upload-icon" aria-hidden="true">📷</div>
+                    <div class="upload-title" data-i18n="uploadTitle">Перетащите портрет сюда, вставьте из буфера (Ctrl+V) или выберите источник</div>
+                    <div class="upload-actions">
+                        <button type="button" class="btn btn-primary" id="chooseFileBtn" data-i18n="btnChoosePhoto">Выбрать фото</button>
+                        <button type="button" class="btn btn-secondary" id="startCameraBtn" data-i18n="btnWebcam">Снимок с веб-камеры</button>
+                        <button type="button" class="btn btn-danger" id="stopCameraBtn" hidden data-i18n="btnStopWebcam">Выключить камеру</button>
+                    </div>
+                </div>
+
+                <div class="camera-stage" id="cameraArea" hidden>
+                    <video id="video" autoplay playsinline muted></video>
+                    <div class="camera-actions">
+                        <button type="button" class="btn btn-accent" id="captureBtn" data-i18n="btnCapture">Сделать снимок и проанализировать</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="workspace-grid" id="workspaceSection" hidden>
+                <div class="card preview-card">
+                    <div class="card-header">
+                        <h2 data-i18n="previewHeading">Изображение и детекция</h2>
+                        <div class="preview-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" id="clearBtn" data-i18n="btnReset">Сбросить</button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="downloadBtn" data-i18n="btnOriginal">Оригинал</button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="downloadAnnotatedBtn" hidden data-i18n="btnDownloadAnnotated">С рамками</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="benchmarkBtn" hidden data-i18n="btnBenchmark">⚡ Сравнить детекторы</button>
+                            <button type="button" class="btn btn-accent btn-sm" id="analyzeBtn" data-i18n="btnAnalyze">Анализировать</button>
+                        </div>
+                    </div>
+
+                    <div class="canvas-stage" id="canvasStage">
+                        <img id="imagePreview" alt="Preview">
+                        <canvas id="overlayCanvas"></canvas>
+                    </div>
+
+                    <div class="loading-overlay" id="loadingOverlay" hidden>
+                        <div class="spinner"></div>
+                        <p id="loadingText" data-i18n="analyzingText">Выполняется нейросетевой анализ...</p>
+                    </div>
+                </div>
+
+                <div class="card results-card">
+                    <div class="card-header">
+                        <h2 data-i18n="resultsHeading">Результаты анализа</h2>
+                        <div class="preview-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" id="exportCsvBtn" hidden>CSV</button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="copyJsonBtn" hidden>JSON</button>
+                        </div>
+                    </div>
+
+                    <div class="meta-strip" id="metaStrip" hidden></div>
+                    <div class="results-list" id="resultsContainer">
+                        <div class="empty-state" data-i18n="emptySingle">Загрузите фото, чтобы увидеть реальные предсказания моделей DeepFace.</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card benchmark-card" id="benchmarkCard" hidden>
+                <div class="card-header">
+                    <h2 data-i18n="benchmarkHeading">A/B бенчмарк детекторов на текущем фото</h2>
+                    <button type="button" class="btn btn-ghost btn-sm" id="closeBenchmarkBtn">✕</button>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="colDetector">Детектор</th>
+                                <th data-i18n="colFaces">Лиц</th>
+                                <th data-i18n="colConf">Уверенность</th>
+                                <th data-i18n="colEmotion">Эмоция</th>
+                                <th data-i18n="colAgeGender">Возраст / Пол</th>
+                                <th data-i18n="colTime">Время</th>
+                            </tr>
+                        </thead>
+                        <tbody id="benchmarkTableBody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card history-card" id="historySection" hidden>
+                <div class="card-header">
+                    <h2 data-i18n="historyHeading">История сессии (клик для восстановления)</h2>
+                    <button type="button" class="btn btn-ghost btn-sm" id="clearHistoryBtn" data-i18n="btnClearHistory">Очистить</button>
+                </div>
+                <div class="history-strip" id="historyStrip"></div>
+            </section>
+        </main>
+
+        <!-- TAB 2: BATCH CASTING -->
+        <section class="tab-panel" id="tab-batch" hidden>
+            <div class="card batch-controls-card" id="batchDropZone">
+                <div class="batch-header">
+                    <div>
+                        <h2 data-i18n="batchHeading">Пакетный отбор кандидатов</h2>
+                        <p class="subtitle" data-i18n="batchSubtitle">Перетащите или выберите до 15 фото — система отранжирует их по целевой эмоции.</p>
+                    </div>
+                    <div class="batch-toolbar">
+                        <div class="control-group">
+                            <label for="targetEmotionSelect" data-i18n="targetEmotionLabel">Целевая эмоция</label>
+                            <select id="targetEmotionSelect" class="select-input">
+                                <option value="happy">😊 Радость (happy)</option>
+                                <option value="sad">😢 Грусть (sad)</option>
+                                <option value="angry">😠 Злость (angry)</option>
+                                <option value="surprise">😮 Удивление (surprise)</option>
+                                <option value="fear">😨 Страх (fear)</option>
+                                <option value="neutral">😐 Нейтральная (neutral)</option>
+                                <option value="disgust">🤢 Отвращение (disgust)</option>
+                            </select>
+                        </div>
+                        <input type="file" id="batchInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
+                        <button type="button" class="btn btn-primary" id="chooseBatchBtn" data-i18n="btnSelectBatch">Выбрать фото (до 15)</button>
+                        <button type="button" class="btn btn-accent" id="runBatchBtn" disabled data-i18n="btnRunBatch">Запустить отбор</button>
+                    </div>
+                </div>
+
+                <div class="batch-drop-hint" id="batchSelectionSummary" data-i18n="noFilesSelected">Файлы не выбраны (можно перетащить сюда)</div>
+            </div>
+
+            <div class="card" id="batchResultsCard" hidden>
+                <div class="card-header">
+                    <h2 id="batchResultsTitle">Рейтинг кандидатов</h2>
+                    <div class="preview-actions">
+                        <button type="button" class="btn btn-primary btn-sm" id="saveTopBatchBtn" hidden data-i18n="btnSaveTopBatch">💾 Сохранить топ-3 в доску</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="exportBatchCsvBtn" hidden>CSV</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="copyBatchJsonBtn" hidden>JSON</button>
+                    </div>
+                </div>
+                <div class="meta-strip" id="batchMetaStrip"></div>
+                <div class="batch-grid" id="batchResultsGrid"></div>
+            </div>
+        </section>
+
+        <!-- TAB 3: LIVE AUDITION -->
+        <section class="tab-panel" id="tab-live" hidden>
+            <div class="workspace-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 data-i18n="liveHeading">Живая проба с веб-камеры</h2>
+                        <div class="preview-actions">
+                            <select id="liveIntervalSelect" class="select-input select-sm" title="Интервал">
+                                <option value="500">500 мс</option>
+                                <option value="800" selected>800 мс</option>
+                                <option value="1500">1500 мс</option>
+                            </select>
+                            <select id="liveTargetEmotionSelect" class="select-input select-sm" title="Целевая эмоция пик-кадра">
+                                <option value="happy">🎯 Радость</option>
+                                <option value="sad">🎯 Грусть</option>
+                                <option value="angry">🎯 Злость</option>
+                                <option value="surprise">🎯 Удивление</option>
+                                <option value="fear">🎯 Страх</option>
+                                <option value="neutral">🎯 Нейтральная</option>
+                            </select>
+                            <button type="button" class="btn btn-accent btn-sm" id="startLiveBtn" data-i18n="btnStartLive">Запустить пробу</button>
+                            <button type="button" class="btn btn-danger btn-sm" id="stopLiveBtn" hidden data-i18n="btnStopLive">Остановить</button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="snapToSingleBtn" hidden data-i18n="btnSnapSingle">В фото-анализ</button>
+                        </div>
+                    </div>
+
+                    <div class="live-stage">
+                        <video id="liveVideo" autoplay playsinline muted></video>
+                        <canvas id="liveOverlayCanvas"></canvas>
+                        <div class="live-placeholder" id="livePlaceholder" data-i18n="livePlaceholder">
+                            Нажмите «Запустить пробу» для потокового анализа эмоций с камеры.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 data-i18n="timelineHeading">Таймлайн эмоций (30 кадров)</h2>
+                        <span class="meta-pill" id="liveStatusPill" data-i18n="statusWaiting">Ожидание</span>
+                    </div>
+
+                    <div class="timeline-wrap">
+                        <canvas id="timelineCanvas" width="520" height="210"></canvas>
+                    </div>
+
+                    <div class="timeline-legend" id="timelineLegend"></div>
+                    <div class="live-summary" id="liveSummary">
+                        <div class="empty-state" data-i18n="liveEmpty">После старта здесь появится статистика по кадрам и лучший дубль.</div>
+                    </div>
+
+                    <div class="peak-take-box" id="peakTakeBox" hidden>
+                        <img id="peakTakeImg" alt="Peak take">
+                        <div class="peak-take-info">
+                            <strong id="peakTakeTitle">Пиковый кадр</strong>
+                            <span id="peakTakeSubtitle"></span>
+                            <div class="preview-actions" style="margin-top:6px;">
+                                <button type="button" class="btn btn-primary btn-sm" id="savePeakTakeBtn" data-i18n="btnSavePeak">💾 Сохранить в доску</button>
+                                <button type="button" class="btn btn-ghost btn-sm" id="inspectPeakTakeBtn" data-i18n="btnInspectPeak">Открыть в анализе</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: FACE VERIFICATION (ACTOR / DOUBLE) -->
+        <section class="tab-panel" id="tab-verify" hidden>
+            <div class="card verify-controls-card">
+                <div class="batch-header">
+                    <div>
+                        <h2 data-i18n="verifyHeading">Сверка актёров и поиск дублёра (DeepFace Embeddings)</h2>
+                        <p class="subtitle" data-i18n="verifySubtitle">Сравните два портрета по векторным эмбеддингам лица (косинусная дистанция и уверенность совпадения).</p>
+                    </div>
+                    <div class="batch-toolbar">
+                        <div class="control-group">
+                            <label for="verifyModelSelect" data-i18n="verifyModelLabel">Модель эмбеддингов</label>
+                            <select id="verifyModelSelect" class="select-input">
+                                <option value="Facenet512" selected>Facenet512</option>
+                                <option value="SFace">SFace</option>
+                                <option value="ArcFace">ArcFace</option>
+                                <option value="VGG-Face">VGG-Face</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-accent" id="runVerifyBtn" disabled data-i18n="btnRunVerify">Сравнить лица</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="verify-grid">
+                <div class="card verify-slot" id="verifyDrop1">
+                    <input type="file" id="verifyInput1" accept="image/jpeg,image/png,image/webp" hidden>
+                    <div class="card-header">
+                        <h3 data-i18n="verifyPhotoA">Фото A (Актёр / Эталон)</h3>
+                        <button type="button" class="btn btn-primary btn-sm" id="chooseVerify1Btn" data-i18n="btnChoose">Выбрать</button>
+                    </div>
+                    <div class="canvas-stage verify-stage">
+                        <img id="verifyPreview1" alt="Photo A" hidden>
+                        <canvas id="verifyCanvas1"></canvas>
+                        <div class="live-placeholder" id="verifyPlaceholder1" data-i18n="verifyDropHint">Перетащите фото или нажмите «Выбрать»</div>
+                    </div>
+                </div>
+
+                <div class="card verify-slot" id="verifyDrop2">
+                    <input type="file" id="verifyInput2" accept="image/jpeg,image/png,image/webp" hidden>
+                    <div class="card-header">
+                        <h3 data-i18n="verifyPhotoB">Фото B (Дубль / Дублёр)</h3>
+                        <button type="button" class="btn btn-primary btn-sm" id="chooseVerify2Btn" data-i18n="btnChoose">Выбрать</button>
+                    </div>
+                    <div class="canvas-stage verify-stage">
+                        <img id="verifyPreview2" alt="Photo B" hidden>
+                        <canvas id="verifyCanvas2"></canvas>
+                        <div class="live-placeholder" id="verifyPlaceholder2" data-i18n="verifyDropHint">Перетащите фото или нажмите «Выбрать»</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card verify-result-card" id="verifyResultCard" hidden>
+                <div class="verify-verdict-row">
+                    <div class="verdict-badge" id="verifyVerdictBadge">—</div>
+                    <div class="meta-strip" id="verifyMetaStrip" style="margin:0;"></div>
+                </div>
+                <div class="distance-meter-wrap">
+                    <div class="distance-meter-labels">
+                        <span id="verifyDistanceLabel">Косинусная дистанция: —</span>
+                        <span id="verifyThresholdLabel">Порог модели: —</span>
+                    </div>
+                    <div class="emotion-bar-track" style="height:10px;">
+                        <div class="emotion-bar-fill" id="verifySimilarityFill"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: PERSISTENT CASTING BOARD (SQLite) -->
+        <section class="tab-panel" id="tab-board" hidden>
+            <div class="board-layout">
+                <aside class="card role-sidebar">
+                    <div class="card-header">
+                        <h2 data-i18n="rolesHeading">Брифы ролей (SQLite)</h2>
+                        <button type="button" class="btn btn-primary btn-sm" id="toggleRoleFormBtn" data-i18n="btnNewRole">+ Роль</button>
+                    </div>
+
+                    <form id="createRoleForm" class="role-form" hidden>
+                        <input type="text" id="roleTitleInput" class="text-input" placeholder="Название роли" required>
+                        <input type="text" id="roleDescInput" class="text-input" placeholder="Краткий бриф (опц.)">
+                        <div class="role-form-row">
+                            <select id="roleEmotionInput" class="select-input">
+                                <option value="happy">😊 happy</option>
+                                <option value="sad">😢 sad</option>
+                                <option value="angry">😠 angry</option>
+                                <option value="surprise">😮 surprise</option>
+                                <option value="fear">😨 fear</option>
+                                <option value="neutral">😐 neutral</option>
+                                <option value="disgust">🤢 disgust</option>
+                            </select>
+                            <select id="roleGenderInput" class="select-input">
+                                <option value="">Любой пол</option>
+                                <option value="Woman">Женский</option>
+                                <option value="Man">Мужской</option>
+                            </select>
+                        </div>
+                        <div class="role-form-row">
+                            <input type="number" id="roleAgeMinInput" class="text-input" placeholder="Возраст от" min="1" max="100">
+                            <input type="number" id="roleAgeMaxInput" class="text-input" placeholder="Возраст до" min="1" max="100">
+                        </div>
+                        <button type="submit" class="btn btn-accent btn-sm" data-i18n="btnCreateRole">Создать роль</button>
+                    </form>
+
+                    <div class="roles-list" id="rolesList"></div>
+                </aside>
+
+                <div class="card board-main">
+                    <div class="card-header">
+                        <div>
+                            <h2 id="boardRoleTitle">Шорт-лист кандидатов</h2>
+                            <p class="subtitle" id="boardRoleBrief"></p>
+                        </div>
+                        <div class="preview-actions no-print">
+                            <button type="button" class="btn btn-ghost btn-sm" id="exportBoardCsvBtn">CSV</button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="printBoardBtn" data-i18n="btnPrintBoard">🖨️ Печать / PDF</button>
+                        </div>
+                    </div>
+
+                    <div class="formula-hint" id="boardFormulaHint"></div>
+                    <div class="board-candidates-list" id="boardCandidatesList"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script src="/i18n.js"></script>
+    <script src="/app.js"></script>
+</body>
+</html>
