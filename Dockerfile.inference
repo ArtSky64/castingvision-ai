@@ -1,0 +1,21 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY python ./python
+
+ENV PY_HOST=0.0.0.0
+ENV PY_PORT=5001
+ENV DEEPFACE_HOME=/cache
+
+EXPOSE 5001
+
+CMD ["python", "-u", "python/inference_server.py"]

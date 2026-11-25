@@ -1,0 +1,40 @@
+services:
+  inference:
+    build:
+      context: .
+      dockerfile: Dockerfile.inference
+    environment:
+      - PY_HOST=0.0.0.0
+      - PY_PORT=5001
+      - DEEPFACE_HOME=/cache
+      - DEFAULT_DETECTOR=yunet
+    volumes:
+      - deepface_cache:/cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - PYTHON_SERVICE_URL=http://inference:5001
+      - DEFAULT_DETECTOR=yunet
+      - DB_PATH=/app/data/castingvision.db
+    volumes:
+      - casting_data:/app/data
+    depends_on:
+      inference:
+        condition: service_healthy
+
+volumes:
+  deepface_cache:
+  casting_data:
